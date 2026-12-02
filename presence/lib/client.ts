@@ -40,8 +40,11 @@ export async function api<T = Record<string, unknown>>(url: string, init?: { met
 }
 
 /** Current session. `refresh()` after login, logout, upgrade or a render. */
-export function useMe() {
-  const [me, setMe] = useState<Me | null>(null);
+const ANON: Me = { user: null, billing: { enabled: false, founding: { open: true, seatsLeft: 100, endsAt: "" } } };
+
+/** `enabled: false` (the static marketing page) = always signed out, no server calls. */
+export function useMe(enabled = true) {
+  const [me, setMe] = useState<Me | null>(() => (enabled ? null : ANON));
   const refresh = useCallback(async () => {
     try {
       setMe(await api<Me>("/api/me"));
@@ -50,6 +53,7 @@ export function useMe() {
     }
   }, []);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     api<Me>("/api/me")
       .then((m) => live && setMe(m))
@@ -57,7 +61,7 @@ export function useMe() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [enabled]);
   return { me, refresh };
 }
 

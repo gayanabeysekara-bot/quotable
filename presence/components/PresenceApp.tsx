@@ -12,6 +12,7 @@ import { Pricing } from "./Pricing";
 import { SiteHeader } from "./SiteHeader";
 import { MediaTiles, type LocalMedia } from "./MediaTiles";
 import { api, ApiError, uploadFile, useMe } from "@/lib/client";
+import { useSiteMode } from "@/lib/site-mode";
 import { BRAND_FONT_FAMILY_WEB, useWebFont } from "@/lib/brand-font";
 import { buildScenes, fileNameFor, LAUNCH_DEFAULTS, REASONS, RENDER_STEPS, type Questionnaire } from "@/lib/script";
 import { PALETTES, isPaletteId, paletteVars, type PaletteId } from "@/lib/palettes";
@@ -30,7 +31,8 @@ type Draft = { answers: Questionnaire; palette: PaletteId; template: TemplateId 
 
 export function PresenceApp() {
   const router = useRouter();
-  const { me, refresh } = useMe();
+  const site = useSiteMode();
+  const { me, refresh } = useMe(!site.static);
   const user = me?.user ?? null;
   const limits = PLAN_LIMITS[user?.plan ?? "free"];
 
@@ -153,7 +155,35 @@ export function PresenceApp() {
     tick();
   }
 
+  /** Static page: no server, so play the render steps, then roll the film. */
+  function simulateRender() {
+    player.current?.pause();
+    player.current?.goTo(0);
+    playerSection.current?.scrollIntoView({ behavior: "smooth" });
+    const t0 = Date.now();
+    const total = 2600;
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - t0) / total);
+      const job = {
+        id: "preview",
+        status: "rendering",
+        progress: Math.round(p * 100),
+        progressStep: RENDER_STEPS[Math.min(RENDER_STEPS.length - 1, Math.floor(p * RENDER_STEPS.length))],
+      } as PublicJob;
+      setRender({ phase: "running", job, waitingSince: t0 });
+      if (p < 1) requestAnimationFrame(tick);
+      else
+        setTimeout(() => {
+          setRender({ phase: "idle" });
+          player.current?.goTo(0);
+          player.current?.play();
+        }, 350);
+    };
+    tick();
+  }
+
   async function generate() {
+    if (site.static) return simulateRender();
     if (!user) {
       // Keep their answers through sign-up, then bring them back to the studio.
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ answers, palette, template } satisfies Draft));
@@ -193,7 +223,7 @@ export function PresenceApp() {
 
   const overlay =
     render.phase === "running" || render.phase === "error" ? (
-      <RenderOverlay state={render} onRetry={generate} onClose={() => setRender({ phase: "idle" })} />
+      <RenderOverlay state={render} onRetry={generate} onClose={() => setRender({ phase: "idle" })} preview={site.static} />
     ) : null;
 
   const footer =
@@ -437,10 +467,12 @@ function RenderOverlay({
   state,
   onRetry,
   onClose,
+  preview,
 }: {
   state: Extract<RenderState, { phase: "running" } | { phase: "error" }>;
   onRetry: () => void;
   onClose: () => void;
+  preview?: boolean;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -481,7 +513,9 @@ function RenderOverlay({
         <i style={{ width: `${Math.max(2, progress)}%` }} />
       </div>
       <p style={{ margin: 0, fontSize: ".82rem", color: "var(--muted)" }}>
-        {queuedLong
+        {preview
+          ? "Preview render — in the Presence studio this exports your film as two MP4s, 16:9 and 9:16."
+          : queuedLong
           ? "Queued — waiting for a render worker to pick up the job."
           : `${progress}% · 48 seconds of film, rendered at 30fps in 16:9 and 9:16.`}
       </p>

@@ -10,7 +10,8 @@
     "worker": "tsx worker/render-worker.ts",
     "remotion:studio": "remotion studio remotion/index.ts",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "db:migrate": "tsx scripts/migrate.ts",
+    "site:build": "node scripts/build-static-site.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",

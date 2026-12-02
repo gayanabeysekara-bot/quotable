@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { MAX_PHOTOS } from "@/lib/plans";
 import type { UploadKind } from "@/lib/plans";
+import { useSiteMode } from "@/lib/site-mode";
 
 export type LocalMedia = {
   key: string;
@@ -72,8 +73,9 @@ function Status({ m, onRemove }: { m: LocalMedia; onRemove: (key: string) => voi
 }
 
 function Locked({ icon, title, text, plan, loggedIn }: { icon: React.ReactNode; title: string; text: string; plan: string; loggedIn: boolean }) {
+  const site = useSiteMode();
   return (
-    <Link href={loggedIn ? "/#pricing" : "/signup?next=/%23pricing"} className="drop locked">
+    <Link href={site.static ? "#pricing" : loggedIn ? "/#pricing" : "/signup?next=/%23pricing"} className="drop locked">
       {icon}
       <b>{title}</b>
       {text}

@@ -43,3 +43,6 @@ next-env.d.ts
 
 # render jobs + MP4s (local dev storage)
 /.data
+
+# static marketing page build output
+/site-dist

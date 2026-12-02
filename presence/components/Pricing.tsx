@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, ApiError, type Me } from "@/lib/client";
+import { useSiteMode } from "@/lib/site-mode";
 import { FOUNDING_OFFER, PLANS, type Billing, type Plan, type PlanId } from "@/lib/plans";
 
 export function Pricing({ me }: { me: Me | null }) {
@@ -98,6 +99,14 @@ function PlanCard({ plan, billing, founding, me }: { plan: Plan; billing: Billin
 function PlanAction({ plan, billing, me, current }: { plan: Plan; billing: Billing; me: Me | null; current: boolean }) {
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const btn = "btn " + (plan.featured ? "accent" : plan.id === "free" ? "" : "primary");
+  const site = useSiteMode();
+  if (site.static && plan.id === "free") {
+    return (
+      <a className={btn} href="#studio">
+        Try the studio
+      </a>
+    );
+  }
 
   if (current) {
     return (
@@ -148,7 +157,16 @@ function Waitlist({ plan, billing, featured }: { plan: PlanId; billing: Billing;
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "sending" | "done" | "error"; msg?: string }>({ kind: "idle" });
+  const site = useSiteMode();
 
+  // Static page where sign-ups can't be stored for this visitor: say so, never fake a sign-up.
+  if (site.static && !site.submitWaitlist) {
+    return (
+      <p className="plan-done" role="status">
+        Founding Member sign-ups open at launch. This price is held for the first {FOUNDING_OFFER.seats} members.
+      </p>
+    );
+  }
   if (state.kind === "done") {
     return (
       <p className="plan-done" role="status">
@@ -170,7 +188,8 @@ function Waitlist({ plan, billing, featured }: { plan: PlanId; billing: Billing;
         e.preventDefault();
         setState({ kind: "sending" });
         try {
-          await api("/api/waitlist", { body: { email, plan, billing } });
+          if (site.submitWaitlist) await site.submitWaitlist(email, plan, billing);
+          else await api("/api/waitlist", { body: { email, plan, billing } });
           setState({ kind: "done" });
         } catch (err) {
           setState({ kind: "error", msg: err instanceof Error ? err.message : "Something went wrong." });
