@@ -167,6 +167,33 @@
   .reason b{font-size:1rem;display:block;margin-bottom:4px;line-height:1.25}
   .reason span{font-size:.87rem;color:var(--ink2);line-height:1.5;display:block}
 
+  /* ---------- PRICING ---------- */
+  .billing-toggle{display:inline-flex;border:2px solid var(--ink);border-radius:12px;overflow:hidden;margin-bottom:20px}
+  .billing-toggle button{border:0;background:#fff;font-weight:800;font-size:.88rem;padding:8px 16px;cursor:pointer}
+  .billing-toggle button.on{background:var(--ink);color:#fff}
+  .plans{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:stretch}
+  .plan{border:2px solid var(--ink);border-radius:var(--radius);padding:22px 20px;background:#fff;display:flex;flex-direction:column}
+  .plan.featured{box-shadow:10px 10px 0 var(--accent-bright)}
+  .plan-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .plan-head h3{font-family:"Archivo Expanded","Archivo",sans-serif;font-weight:900;text-transform:uppercase;font-size:1.3rem;margin:0 auto 0 0;letter-spacing:-.01em}
+  .plan-badge{font-family:"JetBrains Mono",monospace;font-size:.64rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--ink);color:#fff;padding:5px 8px;border-radius:6px}
+  .plan-badge.founding{background:var(--second-bright);color:var(--ink)}
+  .plan-tagline{margin:8px 0 16px;color:var(--ink2);font-size:.9rem;line-height:1.45}
+  .plan-price{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .plan-price s{font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--muted);font-size:1rem}
+  .plan-price b{font-family:"Archivo Expanded","Archivo",sans-serif;font-weight:900;font-size:2.6rem;line-height:1;letter-spacing:-.02em;box-shadow:inset 0 -0.32em 0 var(--accent-bright);padding:0 .06em}
+  .plan-price span{font-family:"JetBrains Mono",monospace;font-size:.78rem;font-weight:700;color:var(--muted)}
+  .plan-sub{margin:10px 0 16px;font-size:.8rem;color:var(--muted);min-height:1.2em}
+  .plan-features{list-style:none;margin:0 0 20px;padding:16px 0 0;border-top:1.5px solid var(--line);display:flex;flex-direction:column;gap:9px;flex:1}
+  .plan-features li{font-size:.88rem;line-height:1.4;padding-left:24px;position:relative;color:var(--ink2)}
+  .plan-features li::before{content:"";position:absolute;left:0;top:.28em;width:12px;height:12px;border-radius:4px;background:var(--accent);border:1.5px solid var(--ink)}
+  .plan .btn{justify-content:center;width:100%}
+  .plan-form{display:flex;flex-direction:column;gap:8px}
+  .plan-form input{width:100%;border:2px solid var(--line);border-radius:10px;padding:11px 12px;font-size:.95rem;min-height:44px}
+  .plan-form input:focus{outline:none;border-color:var(--ink)}
+  .plan-done{margin:0;font-weight:700;font-size:.88rem;line-height:1.45;padding:12px;border-radius:12px;background:var(--panel);border:1.5px solid var(--ink);overflow-wrap:anywhere}
+  .plans-note{font-size:.8rem;color:var(--muted);margin:22px 0 0;line-height:1.5}
+
   /* ---------- STEPS / FOOT ---------- */
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
   .step{border-top:4px solid var(--ink);padding-top:14px}
@@ -184,6 +211,8 @@
   }
   @media (max-width:900px){
     .studio{grid-template-columns:1fr}
+    .plans{grid-template-columns:1fr}
+    .plan.featured{box-shadow:6px 6px 0 var(--accent-bright)}
     .steps{grid-template-columns:1fr}
     .modes{grid-template-columns:1fr}
     .reasons{grid-template-columns:1fr}

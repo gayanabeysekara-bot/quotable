@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerHandle } from "./Player";
 import { StudioForm } from "./StudioForm";
+import { Pricing } from "./Pricing";
 import { buildScenes, fileNameFor, LAUNCH_DEFAULTS, REASONS, RENDER_STEPS, type Questionnaire } from "@/lib/script";
 import { PALETTES, paletteVars, type PaletteId } from "@/lib/palettes";
 import type { Format, TemplateId } from "@/lib/templates";
@@ -274,6 +275,9 @@ export function PresenceApp() {
           </div>
         </div>
       </section>
+
+      {/* PRICING */}
+      <Pricing onStartFree={() => document.getElementById("studio")?.scrollIntoView({ behavior: "smooth" })} />
 
       {/* CTA */}
       <div className="cta">

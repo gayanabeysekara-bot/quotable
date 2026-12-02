@@ -37,6 +37,8 @@ app/api/renders/…               ← POST /api/renders, GET /api/renders/[id], 
 app/(app)/library               ← list of past renders with players + downloads
 lib/script.ts                   ← the 12 scenes, word for word (03-LAUNCH-FILM-SCRIPT)
 lib/palettes.ts, lib/tokens.ts  ← exact design tokens (02-DESIGN-SYSTEM)
+lib/plans.ts                    ← plans + Founding Member prices (edit prices here)
+components/Pricing.tsx          ← pricing section; paid plans join a waitlist (POST /api/waitlist)
 lib/jobs.ts                     ← render-job store (local JSON + files in ./.data for now)
 ```
 
