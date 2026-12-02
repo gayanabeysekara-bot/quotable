@@ -1,21 +1,33 @@
 "use client";
 
-// Pricing with Founding Member launch prices. Paid plans join a waitlist until
-// payments are switched on (01-PRD.md §9).
+// Pricing with Founding Member launch prices.
+// With Stripe switched on, paid plans go to checkout; without it, they join a waitlist.
+import Link from "next/link";
 import { useState } from "react";
+import { api, ApiError, type Me } from "@/lib/client";
 import { FOUNDING_OFFER, PLANS, type Billing, type Plan, type PlanId } from "@/lib/plans";
 
-export function Pricing({ onStartFree }: { onStartFree: () => void }) {
+export function Pricing({ me }: { me: Me | null }) {
   const [billing, setBilling] = useState<Billing>("monthly");
+  // Founding prices while the offer is open, and always for existing founding members.
+  const founding = (me?.billing.founding.open ?? true) || Boolean(me?.user?.foundingMember);
+
   return (
     <section className="block" id="pricing">
       <div className="sec-head">
         <span className="no green">Pricing</span>
-        <h2>Founding Member prices</h2>
+        <h2>{founding ? "Founding Member prices" : "Simple pricing"}</h2>
       </div>
       <p className="sec-sub">
-        Join in the first {FOUNDING_OFFER.days} days, or as one of the first {FOUNDING_OFFER.seats} members, and your price is locked for
-        life — for as long as you stay subscribed. Start free, no card needed.
+        {founding ? (
+          <>
+            Join in the first {FOUNDING_OFFER.days} days, or as one of the first {FOUNDING_OFFER.seats} members, and your price is locked for
+            life — for as long as you stay subscribed. Start free, no card needed.
+            {me?.billing.enabled && me.billing.founding.open && ` ${me.billing.founding.seatsLeft} founding seats left.`}
+          </>
+        ) : (
+          "Start free, no card needed. Upgrade when Presence becomes part of your week."
+        )}
       </p>
       <div className="billing-toggle" role="group" aria-label="Billing period">
         <button className={billing === "monthly" ? "on" : ""} aria-pressed={billing === "monthly"} onClick={() => setBilling("monthly")}>
@@ -27,29 +39,32 @@ export function Pricing({ onStartFree }: { onStartFree: () => void }) {
       </div>
       <div className="plans">
         {PLANS.map((p) => (
-          <PlanCard key={p.id} plan={p} billing={billing} onStartFree={onStartFree} />
+          <PlanCard key={p.id} plan={p} billing={billing} founding={founding} me={me} />
         ))}
       </div>
       <p className="plans-note">
-        Prices in USD. Founding prices apply for as long as your subscription stays active. Paid plans open soon — join the waitlist and
-        we&apos;ll hold your founding price.
+        Prices in USD. {founding && "Founding prices apply for as long as your subscription stays active. "}
+        {me?.billing.enabled
+          ? "Cancel any time from your account. Payments are handled by Stripe."
+          : "Paid plans open soon — join the waitlist and we'll hold your founding price."}
       </p>
     </section>
   );
 }
 
-function PlanCard({ plan, billing, onStartFree }: { plan: Plan; billing: Billing; onStartFree: () => void }) {
+function PlanCard({ plan, billing, founding, me }: { plan: Plan; billing: Billing; founding: boolean; me: Me | null }) {
   const unit = billing === "monthly" ? "/mo" : "/yr";
-  const price = plan.founding[billing];
-  const regular = plan.regular?.[billing];
+  const price = plan.regular && !founding ? plan.regular[billing] : plan.founding[billing];
+  const regular = founding ? plan.regular?.[billing] : undefined;
   const perMonth = billing === "yearly" && price > 0 ? (price / 12).toFixed(2) : null;
+  const current = me?.user?.plan === plan.id;
 
   return (
     <div className={"plan" + (plan.featured ? " featured" : "")}>
       <div className="plan-head">
         <h3>{plan.name}</h3>
-        {plan.featured && <span className="plan-badge">Most popular</span>}
-        {plan.regular && <span className="plan-badge founding">Founding Member</span>}
+        {current ? <span className="plan-badge">Your plan</span> : plan.featured && <span className="plan-badge">Most popular</span>}
+        {plan.regular && founding && <span className="plan-badge founding">Founding Member</span>}
       </div>
       <p className="plan-tagline">{plan.tagline}</p>
       <div className="plan-price">
@@ -65,22 +80,67 @@ function PlanCard({ plan, billing, onStartFree }: { plan: Plan; billing: Billing
         {price === 0
           ? "No card needed."
           : perMonth
-            ? `$${perMonth} a month, billed yearly. Locked for life.`
-            : `Save ${Math.round((1 - price / (regular ?? price)) * 100)}% — locked for life.`}
+            ? `$${perMonth} a month, billed yearly.${founding ? " Locked for life." : ""}`
+            : regular != null
+              ? `Save ${Math.round((1 - price / regular) * 100)}% — locked for life.`
+              : "Billed monthly. Cancel any time."}
       </p>
       <ul className="plan-features">
         {plan.features.map((f) => (
           <li key={f}>{f}</li>
         ))}
       </ul>
-      {plan.id === "free" ? (
-        <button className="btn" onClick={onStartFree}>
-          Start free
-        </button>
-      ) : (
-        <Waitlist plan={plan.id} billing={billing} featured={plan.featured} />
-      )}
+      <PlanAction plan={plan} billing={billing} me={me} current={current} />
     </div>
+  );
+}
+
+function PlanAction({ plan, billing, me, current }: { plan: Plan; billing: Billing; me: Me | null; current: boolean }) {
+  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const btn = "btn " + (plan.featured ? "accent" : plan.id === "free" ? "" : "primary");
+
+  if (current) {
+    return (
+      <Link className="btn ghost" href="/account">
+        Manage your plan
+      </Link>
+    );
+  }
+  if (plan.id === "free") {
+    if (me?.user) return <span className="plan-included">Included with every account</span>;
+    return (
+      <Link className={btn} href="/signup">
+        Start free
+      </Link>
+    );
+  }
+  if (!me?.billing.enabled) return <Waitlist plan={plan.id} billing={billing} featured={plan.featured} />;
+  if (!me.user) {
+    const next = `/account?upgrade=${plan.id}&billing=${billing}`;
+    return (
+      <Link className={btn} href={`/signup?next=${encodeURIComponent(next)}`}>
+        Choose {plan.name}
+      </Link>
+    );
+  }
+  return (
+    <>
+      <button
+        className={btn}
+        disabled={state.busy}
+        onClick={async () => {
+          setState({ busy: true });
+          try {
+            window.location.href = (await api<{ url: string }>("/api/billing/checkout", { body: { plan: plan.id, billing } })).url;
+          } catch (e) {
+            setState({ busy: false, error: e instanceof ApiError ? e.message : "Couldn't open checkout." });
+          }
+        }}
+      >
+        {state.busy ? "Opening checkout…" : `Choose ${plan.name}`}
+      </button>
+      {state.error && <p className="render-error">{state.error}</p>}
+    </>
   );
 }
 
@@ -110,13 +170,7 @@ function Waitlist({ plan, billing, featured }: { plan: PlanId; billing: Billing;
         e.preventDefault();
         setState({ kind: "sending" });
         try {
-          const res = await fetch("/api/waitlist", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, plan, billing }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+          await api("/api/waitlist", { body: { email, plan, billing } });
           setState({ kind: "done" });
         } catch (err) {
           setState({ kind: "error", msg: err instanceof Error ? err.message : "Something went wrong." });

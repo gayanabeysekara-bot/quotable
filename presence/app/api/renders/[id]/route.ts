@@ -1,8 +1,10 @@
-import { getJob } from "@/lib/jobs";
+import { requireUser } from "@/lib/auth";
+import { fail, handle } from "@/lib/http";
+import { getJobForUser, publicJob } from "@/lib/jobs";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/renders/[id]">) {
-  const { id } = await ctx.params;
-  const job = await getJob(id);
-  if (!job) return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json(job);
-}
+export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/renders/[id]">) => {
+  const user = await requireUser();
+  const job = await getJobForUser((await ctx.params).id, user.id);
+  if (!job) fail(404, "Not found");
+  return Response.json(publicJob(job));
+});

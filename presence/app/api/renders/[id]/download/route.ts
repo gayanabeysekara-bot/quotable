@@ -1,30 +1,21 @@
-import { createReadStream, promises as fs } from "node:fs";
-import { Readable } from "node:stream";
-import { getJob, outputPath } from "@/lib/jobs";
-import type { Format } from "@/lib/templates";
+// Checks ownership, then redirects to a short-lived signed storage URL.
+// ?format=wide|vertical  ?inline=1 to play instead of download.
+import { requireUser } from "@/lib/auth";
+import { fail, handle } from "@/lib/http";
+import { getJobForUser } from "@/lib/jobs";
+import { signedDownloadUrl } from "@/lib/storage";
 
-// Streams a finished MP4. In production this becomes a short-lived signed storage URL.
-export async function GET(request: Request, ctx: RouteContext<"/api/renders/[id]/download">) {
-  const { id } = await ctx.params;
-  const format: Format = new URL(request.url).searchParams.get("format") === "vertical" ? "vertical" : "wide";
-  const job = await getJob(id);
-  if (!job || job.status !== "done") return Response.json({ error: "Not ready" }, { status: 404 });
+export const GET = handle(async (request: Request, ctx: RouteContext<"/api/renders/[id]/download">) => {
+  const user = await requireUser();
+  const job = await getJobForUser((await ctx.params).id, user.id);
+  if (!job) fail(404, "Not found");
+  if (job.status === "expired") fail(410, "This video has expired. Free videos are kept for 7 days.");
+  if (job.status !== "done" || !job.outputs) fail(404, "Not ready yet");
 
-  const file = outputPath(id, format);
-  let size: number;
-  try {
-    size = (await fs.stat(file)).size;
-  } catch {
-    return Response.json({ error: "File missing" }, { status: 404 });
-  }
-  const name = format === "vertical" ? job.fileName.replace(/\.mp4$/, "_9x16.mp4") : job.fileName.replace(/\.mp4$/, "_16x9.mp4");
-  const inline = new URL(request.url).searchParams.get("inline") === "1";
-  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, {
-    headers: {
-      "Content-Type": "video/mp4",
-      "Content-Length": String(size),
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${name}"`,
-      "Cache-Control": "private, no-store",
-    },
-  });
-}
+  const sp = new URL(request.url).searchParams;
+  const vertical = sp.get("format") === "vertical";
+  const key = vertical ? job.outputs.verticalKey : job.outputs.wideKey;
+  const name = job.file_name.replace(/\.mp4$/, vertical ? "_9x16.mp4" : "_16x9.mp4");
+  const url = await signedDownloadUrl(key, { downloadName: sp.get("inline") === "1" ? undefined : name, ttlSec: 600 });
+  return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "private, no-store" } });
+});

@@ -6,7 +6,7 @@
 // started (`entranceMs`). Inline styles only, so it renders identically in Next.js
 // and in Remotion's headless browser. Laid out at a fixed logical size and scaled
 // to fit by the caller.
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Scene, TitlePart } from "../lib/script";
 import type { Palette } from "../lib/palettes";
 import { paletteVars } from "../lib/palettes";
@@ -119,6 +119,13 @@ function Title({ parts }: { parts: TitlePart[] }) {
   );
 }
 
+export type StageMedia = {
+  kind: "photo" | "clip";
+  /** The <img> / <video> element. Injected by the caller, because the web player and
+   *  Remotion need different elements (<video> vs <OffthreadVideo>). Layout is shared. */
+  node: ReactNode;
+};
+
 export type StageProps = {
   scene: Scene;
   /** ms since this scene became visible; drives the entrance animation. */
@@ -126,13 +133,66 @@ export type StageProps = {
   palette: Palette;
   template: TemplateId;
   format: Format;
+  /** Photo for this scene, or the Mode B clip (persists across scenes). */
+  media?: StageMedia | null;
+  /** Mode B lower-third. */
+  lowerThird?: { name: string; role: string } | null;
+  /** Brand logo element; replaces the decorative bar top-left. */
+  logo?: ReactNode;
+  /** CSS font-family of a loaded brand font, used for headlines. */
+  headlineFont?: string | null;
+  /** Free plan: "Made with Presence" on the end card. */
+  watermark?: boolean;
 };
 
-export function Stage({ scene, entranceMs, palette, template, format }: StageProps) {
+// Media frame geometry (logical px), per format and media kind.
+const FRAME: Record<Format, Record<StageMedia["kind"], { w: number; h: number }>> = {
+  wide: { clip: { w: 252, h: 448 }, photo: { w: 330, h: 392 } },
+  vertical: { clip: { w: 330, h: 520 }, photo: { w: 420, h: 380 } },
+};
+// Smaller type when the text shares the stage with media.
+const WITH_MEDIA: Record<Format, Record<TemplateId, { bigNum: number; h2: number; p: number }>> = {
+  wide: { kinetic: { bigNum: 66, h2: 34, p: 16 }, editorial: { bigNum: 46, h2: 31, p: 16 } },
+  vertical: { kinetic: { bigNum: 72, h2: 33, p: 18 }, editorial: { bigNum: 56, h2: 30, p: 18 } },
+};
+
+export function Stage({ scene, entranceMs, palette, template, format, media, lowerThird, logo, headlineFont, watermark }: StageProps) {
   const { w, h } = STAGE_SIZE[format];
-  const m = METRICS[format][template];
   const editorial = template === "editorial";
   const fill = scene.kind === "reason" && (scene.reasonNumber ?? 0) % 2 === 1;
+  const base = METRICS[format][template];
+  const m = media ? { ...base, ...WITH_MEDIA[format][template] } : base;
+  const headline = headlineFont ? `"${headlineFont}", ${fonts.headline}` : fonts.headline;
+
+  // Where the text goes, leaving room for the media frame.
+  const frame = media ? FRAME[format][media.kind] : null;
+  const wide = format === "wide";
+  const frameBox: CSSProperties | null = frame
+    ? wide
+      ? { right: 64, top: (h - frame.h) / 2 }
+      : { left: (w - frame.w) / 2, top: 92 }
+    : null;
+  const textPad: CSSProperties = frame
+    ? wide
+      ? { padding: "36px 0 36px 70px", paddingRight: frame.w + 64 + 44 }
+      : { padding: `${92 + frame.h + 34}px 44px 40px`, justifyContent: "flex-start" }
+    : { padding: m.pad, paddingLeft: editorial ? m.padEditorialLeft : undefined };
+  const align = (frame && wide) || editorial ? "flex-start" : "center";
+  const textAlign = frame && wide ? "left" : editorial ? "left" : "center";
+
+  const frameEl = frame && media && (
+    <div
+      key={media.kind === "clip" ? "clip" : `photo-${scene.index}`}
+      style={{
+        ...(media.kind === "photo" ? pop(entranceMs, "d1") : {}),
+        position: "absolute", ...frameBox, width: frame.w, height: frame.h,
+        border: `4px solid ${tokens.ink}`, borderRadius: 18, overflow: "hidden", background: "#111",
+        boxShadow: `10px 10px 0 var(--accent-bright)`, boxSizing: "border-box", zIndex: 1,
+      }}
+    >
+      {media.node}
+    </div>
+  );
 
   return (
     <div
@@ -163,27 +223,36 @@ export function Stage({ scene, entranceMs, palette, template, format }: StagePro
           left: m.ring.left, bottom: m.ring.bottom, boxSizing: "border-box",
         }}
       />
-      <div
-        style={{
-          position: "absolute", height: m.bar.h, width: m.bar.w, background: tokens.ink,
-          left: m.bar.left, top: m.bar.top, borderRadius: 99,
-        }}
-      />
+      {logo ? (
+        <div style={{ position: "absolute", left: m.bar.left, top: m.bar.top - 10, height: 40, maxWidth: 200, display: "flex", alignItems: "center", zIndex: 2 }}>
+          {logo}
+        </div>
+      ) : (
+        <div
+          style={{
+            position: "absolute", height: m.bar.h, width: m.bar.w, background: tokens.ink,
+            left: m.bar.left, top: m.bar.top, borderRadius: 99,
+          }}
+        />
+      )}
+
+      {/* The Mode B clip persists across scenes, so it lives outside the keyed scene. */}
+      {media?.kind === "clip" && frameEl}
 
       {/* Scene */}
       <div
         key={scene.index}
         style={{
           position: "absolute", inset: 0, display: "flex", flexDirection: "column",
-          alignItems: editorial ? "flex-start" : "center",
+          alignItems: align,
           justifyContent: "center",
-          textAlign: editorial ? "left" : "center",
-          padding: m.pad,
-          paddingLeft: editorial ? m.padEditorialLeft : undefined,
+          textAlign,
           boxSizing: "border-box",
           overflow: "hidden",
+          ...textPad,
         }}
       >
+        {media?.kind === "photo" && frameEl}
         {scene.kicker && (
           <span
             style={{
@@ -200,7 +269,7 @@ export function Stage({ scene, entranceMs, palette, template, format }: StagePro
           <div
             style={{
               ...pop(entranceMs, "d1"),
-              fontFamily: fonts.headline, fontWeight: 900, fontSize: m.bigNum, lineHeight: 0.9,
+              fontFamily: headline, fontWeight: 900, fontSize: m.bigNum, lineHeight: 0.9,
               color: fill ? "var(--accent)" : "transparent",
               WebkitTextStroke: `2.5px ${tokens.ink}`,
               marginBottom: 6,
@@ -212,7 +281,7 @@ export function Stage({ scene, entranceMs, palette, template, format }: StagePro
         <h2
           style={{
             ...pop(entranceMs, "d2"),
-            fontFamily: fonts.headline, fontWeight: 900, textTransform: "uppercase",
+            fontFamily: headline, fontWeight: 900, textTransform: "uppercase",
             fontSize: m.h2, lineHeight: 1.02, letterSpacing: "-0.015em",
             margin: "0 0 14px", maxWidth: Math.min(820, w - 80), overflowWrap: "break-word",
           }}
@@ -229,6 +298,42 @@ export function Stage({ scene, entranceMs, palette, template, format }: StagePro
           {scene.body}
         </p>
       </div>
+
+      {/* Mode B lower-third: name + role */}
+      {lowerThird && (lowerThird.name || lowerThird.role) && (
+        <div
+          style={{
+            ...(scene.index === 0 ? pop(entranceMs, "d3") : {}),
+            position: "absolute", zIndex: 3,
+            ...(wide ? { left: 70, bottom: 34 } : { left: (w - FRAME.vertical.clip.w) / 2 + 16, top: 92 + FRAME.vertical.clip.h - 84 }),
+            display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4,
+          }}
+        >
+          {lowerThird.name && (
+            <span style={{ background: tokens.ink, color: "#fff", fontFamily: headline, fontWeight: 900, textTransform: "uppercase", fontSize: 18, padding: "6px 12px", borderRadius: 6 }}>
+              {lowerThird.name}
+            </span>
+          )}
+          {lowerThird.role && (
+            <span style={{ background: "var(--accent-bright)", color: "var(--accent-ink)", fontFamily: fonts.mono, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", padding: "5px 10px", borderRadius: 6, border: `2px solid ${tokens.ink}` }}>
+              {lowerThird.role}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Free plan: watermark on the end card */}
+      {watermark && scene.kind === "outro" && (
+        <div
+          style={{
+            position: "absolute", left: "50%", bottom: wide ? 22 : 40, transform: "translateX(-50%)", zIndex: 3,
+            fontFamily: fonts.mono, fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
+            background: "#fff", border: `2px solid ${tokens.ink}`, borderRadius: 999, padding: "6px 14px", whiteSpace: "nowrap",
+          }}
+        >
+          Made with Presence · by Wellnox Studio
+        </div>
+      )}
     </div>
   );
 }

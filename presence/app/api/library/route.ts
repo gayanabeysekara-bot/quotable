@@ -1,7 +1,8 @@
-import { connection } from "next/server";
-import { listJobs } from "@/lib/jobs";
+import { requireUser } from "@/lib/auth";
+import { handle } from "@/lib/http";
+import { listJobsForUser, publicJob } from "@/lib/jobs";
 
-export async function GET() {
-  await connection();
-  return Response.json(await listJobs("local-dev-user"));
-}
+export const GET = handle(async () => {
+  const user = await requireUser();
+  return Response.json((await listJobsForUser(user.id)).map(publicJob));
+});

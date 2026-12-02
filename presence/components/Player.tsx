@@ -3,7 +3,7 @@
 // 12-scene film player: play/pause, prev/next, scene dots, segment bars,
 // scene counter, timecode. Renders the shared <Stage> (same code as the MP4).
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { Stage, STAGE_SIZE } from "./Stage";
+import { Stage, STAGE_SIZE, type StageMedia } from "./Stage";
 import type { Scene } from "@/lib/script";
 import type { Palette } from "@/lib/palettes";
 import type { Format, TemplateId } from "@/lib/templates";
@@ -25,7 +25,30 @@ type Props = {
   fileName: string;
   overlay?: ReactNode;
   footer?: ReactNode;
+  /** What the video will contain — previewed through the same <Stage>. */
+  extras?: {
+    photos?: string[]; // photo i on reason scene i+1
+    clipUrl?: string | null; // Mode B
+    lowerThird?: { name: string; role: string } | null;
+    logoUrl?: string | null;
+    headlineFont?: string | null;
+    watermark?: boolean;
+  };
 };
+
+/** Mode B preview: keeps the clip roughly in sync with the film clock. */
+function ClipPreview({ src, playing, timeMs }: { src: string; playing: boolean; timeMs: number }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+    const want = (timeMs / 1000) % v.duration;
+    if (Math.abs(v.currentTime - want) > 0.4) v.currentTime = want;
+    if (playing && v.paused) v.play().catch(() => {});
+    if (!playing && !v.paused) v.pause();
+  }, [playing, timeMs]);
+  return <video ref={ref} src={src} muted playsInline preload="auto" style={{ width: "100%", height: "100%", objectFit: "cover" }} />;
+}
 
 const ENTRANCE_DONE_MS = 1000;
 
@@ -47,7 +70,7 @@ function useReducedMotion() {
   );
 }
 
-export function Player({ ref, scenes, palette, template, format, onFormatChange, fileName, overlay, footer }: Props) {
+export function Player({ ref, scenes, palette, template, format, onFormatChange, fileName, overlay, footer, extras }: Props) {
   const total = scenes.length;
   const reduced = useReducedMotion();
   // Snapshot of the playback refs, taken each animation frame — render reads only this.
@@ -152,6 +175,14 @@ export function Player({ ref, scenes, palette, template, format, onFormatChange,
   const i = Math.min(view.i, total - 1);
   const entranceMs = reduced ? Number.POSITIVE_INFINITY : view.entrance;
   const elapsed = i * SCENE_MS + view.progress;
+  const scene = scenes[i];
+  let media: StageMedia | null = null;
+  if (extras?.clipUrl) {
+    media = { kind: "clip", node: <ClipPreview src={extras.clipUrl} playing={view.playing} timeMs={elapsed} /> };
+  } else if (scene.kind === "reason" && extras?.photos?.[scene.index - 1]) {
+    // eslint-disable-next-line @next/next/no-img-element -- local object URL
+    media = { kind: "photo", node: <img src={extras.photos[scene.index - 1]} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> };
+  }
 
   return (
     <div className="player-shell">
@@ -185,7 +216,19 @@ export function Player({ ref, scenes, palette, template, format, onFormatChange,
         >
           {scale > 0 && (
             <div className="stage-scaler" style={{ transform: `scale(${scale})` }}>
-              <Stage scene={scenes[i]} entranceMs={entranceMs} palette={palette} template={template} format={format} />
+              <Stage
+                scene={scenes[i]}
+                entranceMs={entranceMs}
+                palette={palette}
+                template={template}
+                format={format}
+                media={media}
+                lowerThird={extras?.clipUrl ? extras.lowerThird : null}
+                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                logo={extras?.logoUrl ? <img src={extras.logoUrl} alt="" style={{ maxHeight: 40, maxWidth: 200, objectFit: "contain" }} /> : null}
+                headlineFont={extras?.headlineFont}
+                watermark={extras?.watermark}
+              />
             </div>
           )}
           <div className="scene-count mono">

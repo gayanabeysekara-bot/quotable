@@ -194,6 +194,34 @@
   .plan-done{margin:0;font-weight:700;font-size:.88rem;line-height:1.45;padding:12px;border-radius:12px;background:var(--panel);border:1.5px solid var(--ink);overflow-wrap:anywhere}
   .plans-note{font-size:.8rem;color:var(--muted);margin:22px 0 0;line-height:1.5}
 
+  /* ---------- NAV / AUTH / ACCOUNT ---------- */
+  .site-nav{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+  .site-nav.compact{padding-top:30px}
+  .site-nav .spacer{flex:1}
+  .site-nav .nav-link{font-weight:800;font-size:.9rem;text-decoration:none;padding:8px 4px;align-self:center}
+  .site-nav .nav-link:hover{box-shadow:inset 0 -0.4em 0 var(--accent-bright)}
+  .site-nav .nav-account{align-self:center;display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--ink);border-radius:999px;padding:6px 12px 6px 6px;font-weight:700;font-size:.85rem;text-decoration:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .site-nav .nav-plan{font-family:"JetBrains Mono",monospace;font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--ink);color:#fff;border-radius:999px;padding:4px 8px}
+  .site-nav .nav-cta{align-self:center;padding:8px 14px;font-size:.85rem;text-decoration:none}
+  .auth-wrap{display:flex;justify-content:center;padding:30px 0 70px}
+  .auth-card{width:100%;max-width:440px;box-shadow:10px 10px 0 var(--accent-bright)}
+  .auth-card h1{font-family:"Archivo Expanded","Archivo",sans-serif;font-weight:900;text-transform:uppercase;font-size:1.8rem;margin:0 0 8px;letter-spacing:-.01em}
+  .field-hint{display:block;font-size:.76rem;color:var(--muted);margin-top:5px}
+  .notice{border:2px solid var(--ink);border-radius:12px;padding:12px 14px;font-weight:700;font-size:.9rem;margin:0 0 18px;background:#fff}
+  .notice.ok{box-shadow:4px 4px 0 var(--accent-bright)}
+  .notice.error{color:#b91c1c;box-shadow:4px 4px 0 var(--second-bright)}
+  .account-grid{display:grid;grid-template-columns:1fr 1.2fr;gap:18px;align-items:start}
+  .plan-current{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .plan-current b{font-family:"Archivo Expanded","Archivo",sans-serif;font-weight:900;text-transform:uppercase;font-size:1.9rem;box-shadow:inset 0 -0.32em 0 var(--accent-bright)}
+  .quota-bar{height:10px;border:2px solid var(--ink);border-radius:99px;overflow:hidden;background:#fff}
+  .quota-bar i{display:block;height:100%;background:repeating-linear-gradient(45deg,var(--accent) 0 12px,var(--accent-bright) 12px 24px)}
+  .drop.locked{text-decoration:none;opacity:.85}
+  .drop.locked:hover{border-color:var(--ink);opacity:1}
+  .drop .lock{display:inline-block;margin-top:8px;font-family:"JetBrains Mono",monospace;font-size:.64rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--second-bright);color:var(--ink);border-radius:6px;padding:4px 7px}
+  .link-btn{min-height:0;border:0;background:none;padding:0;font:inherit;text-decoration:underline;cursor:pointer;color:var(--muted)}
+  .plan-included{display:block;text-align:center;font-size:.85rem;font-weight:700;color:var(--muted);padding:12px 0}
+  .downloads .note{font-size:.8rem;color:var(--muted);flex-basis:100%}
+
   /* ---------- STEPS / FOOT ---------- */
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
   .step{border-top:4px solid var(--ink);padding-top:14px}
@@ -212,6 +240,7 @@
   @media (max-width:900px){
     .studio{grid-template-columns:1fr}
     .plans{grid-template-columns:1fr}
+    .account-grid{grid-template-columns:1fr}
     .plan.featured{box-shadow:6px 6px 0 var(--accent-bright)}
     .steps{grid-template-columns:1fr}
     .modes{grid-template-columns:1fr}

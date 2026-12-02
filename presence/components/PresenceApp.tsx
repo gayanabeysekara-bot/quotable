@@ -1,41 +1,54 @@
 "use client";
 
-// Landing page + studio. Owns palette / template / questionnaire / render state
-// and wires them to the film player.
+// Landing page + studio. Owns palette / template / questionnaire / media / render state
+// and wires them to the film player. Logged-out visitors can play with everything;
+// Generate asks them to start a free account first (their answers are kept).
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerHandle } from "./Player";
 import { StudioForm } from "./StudioForm";
 import { Pricing } from "./Pricing";
+import { SiteHeader } from "./SiteHeader";
+import { MediaTiles, type LocalMedia } from "./MediaTiles";
+import { api, ApiError, uploadFile, useMe } from "@/lib/client";
+import { BRAND_FONT_FAMILY_WEB, useWebFont } from "@/lib/brand-font";
 import { buildScenes, fileNameFor, LAUNCH_DEFAULTS, REASONS, RENDER_STEPS, type Questionnaire } from "@/lib/script";
-import { PALETTES, paletteVars, type PaletteId } from "@/lib/palettes";
-import type { Format, TemplateId } from "@/lib/templates";
-
-type Job = {
-  id: string;
-  status: "queued" | "rendering" | "done" | "failed";
-  progress: number;
-  progressStep: string;
-  outputs?: { wideUrl: string; verticalUrl: string };
-  error?: string;
-};
+import { PALETTES, isPaletteId, paletteVars, type PaletteId } from "@/lib/palettes";
+import { MAX_PHOTOS, PLAN_LIMITS, PLAN_NAMES, type UploadKind } from "@/lib/plans";
+import { isTemplateId, type Format, type TemplateId } from "@/lib/templates";
+import type { PublicJob } from "@/lib/jobs";
 
 type RenderState =
   | { phase: "idle" }
-  | { phase: "running"; job?: Job; waitingSince: number }
-  | { phase: "done"; job: Job }
-  | { phase: "error"; message: string };
+  | { phase: "running"; job?: PublicJob; waitingSince: number }
+  | { phase: "done"; job: PublicJob }
+  | { phase: "error"; message: string; action?: { label: string; href: string } };
+
+const DRAFT_KEY = "presence-draft";
+type Draft = { answers: Questionnaire; palette: PaletteId; template: TemplateId };
 
 export function PresenceApp() {
+  const router = useRouter();
+  const { me, refresh } = useMe();
+  const user = me?.user ?? null;
+  const limits = PLAN_LIMITS[user?.plan ?? "free"];
+
   const [palette, setPalette] = useState<PaletteId>("green");
   const [template, setTemplate] = useState<TemplateId>("kinetic");
   const [format, setFormat] = useState<Format>("wide");
   const [answers, setAnswers] = useState<Questionnaire>(LAUNCH_DEFAULTS);
   const [render, setRender] = useState<RenderState>({ phase: "idle" });
+  const [photos, setPhotos] = useState<LocalMedia[]>([]);
+  const [clip, setClip] = useState<LocalMedia | null>(null);
+  const [brandAssets, setBrandAssets] = useState<{ logoUrl: string | null; fontUrl: string | null }>({ logoUrl: null, fontUrl: null });
   const player = useRef<PlayerHandle>(null);
   const playerSection = useRef<HTMLElement>(null);
+  const loadedBrand = useRef(false);
 
   const scenes = useMemo(() => buildScenes(answers), [answers]);
   const fileName = useMemo(() => fileNameFor(answers.topic), [answers.topic]);
+  const headlineFont = useWebFont(BRAND_FONT_FAMILY_WEB, limits.uploads.font ? brandAssets.fontUrl : null);
 
   // Palette restyles the whole page live (hero, film, reason cards, CTA).
   useEffect(() => {
@@ -43,11 +56,70 @@ export function PresenceApp() {
     for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
   }, [palette]);
 
+  // On login: a draft from before sign-up wins; otherwise load the saved brand.
+  useEffect(() => {
+    if (!user || loadedBrand.current) return;
+    loadedBrand.current = true;
+    let draft: Draft | null = null;
+    try {
+      draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null");
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {}
+    api<{ brand: { name: string; role: string; palette: string; template: string; logo: { url: string } | null; font: { url: string } | null } | null }>("/api/brand")
+      .then(({ brand }) => {
+        if (brand) setBrandAssets({ logoUrl: brand.logo?.url ?? null, fontUrl: brand.font?.url ?? null });
+        if (draft) {
+          setAnswers(draft.answers);
+          if (isPaletteId(draft.palette)) setPalette(draft.palette);
+          if (isTemplateId(draft.template)) setTemplate(draft.template);
+        } else if (brand) {
+          setAnswers((a) => ({ ...a, name: brand.name || a.name, role: brand.role || a.role }));
+          if (isPaletteId(brand.palette)) setPalette(brand.palette);
+          if (isTemplateId(brand.template)) setTemplate(brand.template);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
   const watchFilm = (scene = 0) => {
     playerSection.current?.scrollIntoView({ behavior: "smooth" });
     player.current?.goTo(scene);
     player.current?.play();
   };
+
+  // ---- Uploads (straight to storage) ----
+  async function startUpload(kind: UploadKind, file: File, set: (fn: (m: LocalMedia) => LocalMedia) => void) {
+    try {
+      const media = await uploadFile(kind, file, (progress) => set((m) => ({ ...m, progress })));
+      set((m) => ({ ...m, id: media.id, progress: 100 }));
+    } catch (e) {
+      set((m) => ({ ...m, error: e instanceof Error ? e.message : "Upload failed" }));
+    }
+  }
+  const newItem = (kind: UploadKind, file: File): LocalMedia => ({
+    key: `${kind}-${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`,
+    kind,
+    fileName: file.name,
+    previewUrl: URL.createObjectURL(file),
+    progress: 0,
+  });
+  function addPhotos(files: File[]) {
+    const room = MAX_PHOTOS - photos.length;
+    const items = files.slice(0, room).map((f) => newItem("photo", f));
+    setPhotos((p) => [...p, ...items]);
+    items.forEach((item, i) =>
+      startUpload("photo", files[i], (fn) => setPhotos((p) => p.map((m) => (m.key === item.key ? fn(m) : m)))),
+    );
+  }
+  function setClipFile(file: File) {
+    const item = newItem("clip", file);
+    setClip(item);
+    startUpload("clip", file, (fn) => setClip((c) => (c && c.key === item.key ? fn(c) : c)));
+  }
+  function removeMedia(key: string) {
+    setPhotos((p) => p.filter((m) => m.key !== key));
+    setClip((c) => (c?.key === key ? null : c));
+  }
 
   // ---- Generate: create a real render job, poll it, then show downloads ----
   const poll = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -55,33 +127,14 @@ export function PresenceApp() {
     if (poll.current) clearTimeout(poll.current);
   }, []);
 
-  async function generate() {
-    player.current?.pause();
-    player.current?.goTo(0);
-    playerSection.current?.scrollIntoView({ behavior: "smooth" });
-    setRender({ phase: "running", waitingSince: Date.now() });
-    let jobId: string;
-    try {
-      const res = await fetch("/api/renders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: "launch-film", palette, template, questionnaire: answers, mediaIds: [] }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
-      jobId = data.jobId;
-    } catch (e) {
-      setRender({ phase: "error", message: e instanceof Error ? e.message : "Could not start the render." });
-      return;
-    }
+  function follow(jobId: string) {
     const started = Date.now();
     const tick = async () => {
       try {
-        const res = await fetch(`/api/renders/${jobId}`, { cache: "no-store" });
-        const job: Job = await res.json();
-        if (!res.ok) throw new Error("Lost track of the render job.");
+        const job = await api<PublicJob>(`/api/renders/${jobId}`);
         if (job.status === "done") {
           setRender({ phase: "done", job });
+          refresh();
           player.current?.goTo(0);
           player.current?.play();
           return;
@@ -100,29 +153,79 @@ export function PresenceApp() {
     tick();
   }
 
+  async function generate() {
+    if (!user) {
+      // Keep their answers through sign-up, then bring them back to the studio.
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ answers, palette, template } satisfies Draft));
+      router.push("/signup?next=/%23studio");
+      return;
+    }
+    if ([...photos, ...(clip ? [clip] : [])].some((m) => !m.id && !m.error)) {
+      setRender({ phase: "error", message: "Your uploads are still in progress. Give them a moment, then hit Generate again." });
+      return;
+    }
+    player.current?.pause();
+    player.current?.goTo(0);
+    playerSection.current?.scrollIntoView({ behavior: "smooth" });
+    setRender({ phase: "running", waitingSince: Date.now() });
+    try {
+      const { jobId } = await api<{ jobId: string }>("/api/renders", {
+        body: {
+          projectId: "launch-film",
+          palette,
+          template,
+          questionnaire: answers,
+          photoIds: photos.filter((m) => m.id).map((m) => m.id),
+          clipId: clip?.id ?? null,
+        },
+      });
+      follow(jobId);
+    } catch (e) {
+      if (e instanceof ApiError && e.data.code === "busy" && typeof e.data.jobId === "string") return follow(e.data.jobId);
+      const upgrade = e instanceof ApiError && (e.data.code === "quota" || e.data.code === "upgrade_required") && typeof e.data.plan === "string";
+      setRender({
+        phase: "error",
+        message: e instanceof Error ? e.message : "Could not start the render.",
+        action: upgrade ? { label: `See ${PLAN_NAMES[e.data.plan as "pro"]}`, href: "/#pricing" } : undefined,
+      });
+    }
+  }
+
   const overlay =
-    render.phase === "running" || render.phase === "error" ? <RenderOverlay state={render} onRetry={generate} onClose={() => setRender({ phase: "idle" })} /> : null;
+    render.phase === "running" || render.phase === "error" ? (
+      <RenderOverlay state={render} onRetry={generate} onClose={() => setRender({ phase: "idle" })} />
+    ) : null;
 
   const footer =
     render.phase === "done" && render.job.outputs ? (
       <div className="downloads">
         <b>Your video is ready:</b>
-        <a className="btn accent" href={render.job.outputs.wideUrl}>⬇ 16:9 MP4 · 1920×1080</a>
-        <a className="btn" href={render.job.outputs.verticalUrl}>⬇ 9:16 MP4 · 1080×1920</a>
-        <a className="btn ghost" href={render.job.outputs.wideUrl + "&inline=1"} target="_blank" rel="noreferrer">
-          Watch the MP4
+        <a className="btn accent" href={render.job.outputs.wideUrl}>
+          ⬇ 16:9 MP4 · 1920×1080
         </a>
+        <a className="btn" href={render.job.outputs.verticalUrl}>
+          ⬇ 9:16 MP4 · 1080×1920
+        </a>
+        <Link className="btn ghost" href="/library">
+          Open library
+        </Link>
+        {render.job.notes.map((n) => (
+          <span key={n} className="note">
+            ⚠ {n}
+          </span>
+        ))}
       </div>
     ) : null;
+
+  const quotaNote = user
+    ? `${user.quota.remaining} of ${user.quota.limit} videos left this month · 9:16 + 16:9`
+    : "Free account: 3 videos a month · no card needed";
 
   return (
     <div className="wrap">
       {/* HERO */}
       <header className="hero">
-        <div className="brand-row">
-          <span className="brand-name">Presence</span>
-          <span className="brand-by">by Wellnox Studio · a Wellnox Co studio</span>
-        </div>
+        <SiteHeader me={me} />
         <div className="hero-top">
           <h1>
             Your thoughts.
@@ -160,6 +263,14 @@ export function PresenceApp() {
           fileName={fileName}
           overlay={overlay}
           footer={footer}
+          extras={{
+            photos: photos.filter((m) => !m.error).map((m) => m.previewUrl),
+            clipUrl: clip && !clip.error ? clip.previewUrl : null,
+            lowerThird: { name: answers.name, role: answers.role },
+            logoUrl: limits.uploads.logo ? brandAssets.logoUrl : null,
+            headlineFont,
+            watermark: limits.watermark,
+          }}
         />
         <p className="player-note">
           <strong>This is the product launch video concept:</strong> “10 reasons executives can build a personal brand — without ever
@@ -184,6 +295,23 @@ export function PresenceApp() {
           onAnswers={setAnswers}
           onGenerate={generate}
           generating={render.phase === "running"}
+          quotaNote={quotaNote}
+          media={
+            <MediaTiles
+              loggedIn={Boolean(user)}
+              allowed={{ photo: limits.uploads.photo, clip: limits.uploads.clip, logo: limits.uploads.logo }}
+              photos={photos}
+              clip={clip}
+              hasBrandAssets={Boolean(brandAssets.logoUrl || brandAssets.fontUrl)}
+              onPhotos={addPhotos}
+              onClip={setClipFile}
+              onRemove={removeMedia}
+              onSkip={() => {
+                setPhotos([]);
+                setClip(null);
+              }}
+            />
+          }
         />
       </section>
 
@@ -277,7 +405,7 @@ export function PresenceApp() {
       </section>
 
       {/* PRICING */}
-      <Pricing onStartFree={() => document.getElementById("studio")?.scrollIntoView({ behavior: "smooth" })} />
+      <Pricing me={me} />
 
       {/* CTA */}
       <div className="cta">
@@ -326,7 +454,15 @@ function RenderOverlay({
         <div className="r-title">Render failed</div>
         <p className="render-error">{state.message}</p>
         <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn accent" onClick={onRetry}>Retry</button>
+          {state.action ? (
+            <a className="btn accent" href={state.action.href} onClick={onClose}>
+              {state.action.label}
+            </a>
+          ) : (
+            <button className="btn accent" onClick={onRetry}>
+              Retry
+            </button>
+          )}
           <button className="btn ghost" onClick={onClose}>Close</button>
         </div>
       </div>
