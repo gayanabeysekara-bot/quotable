@@ -76,7 +76,7 @@ export const PLANS: Plan[] = [
     features: [
       "3 videos a month",
       "16:9 + 9:16 MP4s, 1080p",
-      "All 3 palettes, both templates",
+      "All 3 palettes, all 6 styles",
       "Faceless motion graphics",
       "Saved brand: name, role and look",
       "“Made with Presence” on the end card",

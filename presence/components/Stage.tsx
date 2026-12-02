@@ -5,13 +5,14 @@
 // It is a pure function of its props: which scene, and how many ms since that scene
 // started (`entranceMs`). Inline styles only, so it renders identically in Next.js
 // and in Remotion's headless browser. Laid out at a fixed logical size and scaled
-// to fit by the caller.
+// to fit by the caller. Each style's look lives in ./stage-looks.tsx.
 import type { CSSProperties, ReactNode } from "react";
 import type { Scene, TitlePart } from "../lib/script";
 import type { Palette } from "../lib/palettes";
 import { paletteVars } from "../lib/palettes";
 import type { Format, TemplateId } from "../lib/templates";
-import { fonts, tokens } from "../lib/tokens";
+import { fonts, SCENE_COUNT, SCENE_MS, tokens } from "../lib/tokens";
+import { Decor, decorRightPad, highlightStyle, LOOKS, textMotion, type Delay, type Highlight } from "./stage-looks";
 
 /** Logical stage size. Wide renders at ×2 → 1920×1080, vertical ×2 → 1080×1920. */
 export const STAGE_SIZE: Record<Format, { w: number; h: number }> = {
@@ -44,7 +45,7 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
 }
 const popEase = cubicBezier(0.2, 1.4, 0.3, 1);
 
-function pop(entranceMs: number, delay: keyof typeof DELAYS): CSSProperties {
+function pop(entranceMs: number, delay: Delay): CSSProperties {
   const p = Math.min(1, Math.max(0, (entranceMs - DELAYS[delay]) / POP_MS));
   if (p >= 1) return {};
   const e = popEase(p);
@@ -54,7 +55,8 @@ function pop(entranceMs: number, delay: keyof typeof DELAYS): CSSProperties {
   };
 }
 
-// ---- Layout per format × template ----
+// ---- Type scale + launch decor geometry, per format × base layout ----
+type Base = "kinetic" | "editorial";
 type Metrics = {
   pad: string;
   padEditorialLeft: number;
@@ -67,7 +69,7 @@ type Metrics = {
   bar: { w: number; h: number; left: number; top: number };
 };
 
-const METRICS: Record<Format, Record<TemplateId, Metrics>> = {
+const METRICS: Record<Format, Record<Base, Metrics>> = {
   wide: {
     kinetic: {
       pad: "36px 77px", padEditorialLeft: 86, kicker: 12, bigNum: 99, h2: 46, p: 18,
@@ -98,17 +100,12 @@ const METRICS: Record<Format, Record<TemplateId, Metrics>> = {
   },
 };
 
-function Title({ parts }: { parts: TitlePart[] }) {
+function Title({ parts, highlight, entranceMs }: { parts: TitlePart[]; highlight: Highlight; entranceMs: number }) {
   return (
     <>
       {parts.map((part, i) =>
         part.hl ? (
-          <span
-            key={i}
-            style={{
-              boxShadow: `inset 0 -0.42em 0 ${part.hl === "green" ? "var(--accent-bright)" : "var(--second-bright)"}`,
-            }}
-          >
+          <span key={i} style={highlightStyle(highlight, part.hl, entranceMs)}>
             {part.text}
           </span>
         ) : (
@@ -151,22 +148,29 @@ const FRAME: Record<Format, Record<StageMedia["kind"], { w: number; h: number }>
   vertical: { clip: { w: 330, h: 520 }, photo: { w: 420, h: 380 } },
 };
 // Smaller type when the text shares the stage with media.
-const WITH_MEDIA: Record<Format, Record<TemplateId, { bigNum: number; h2: number; p: number }>> = {
+const WITH_MEDIA: Record<Format, Record<Base, { bigNum: number; h2: number; p: number }>> = {
   wide: { kinetic: { bigNum: 66, h2: 34, p: 16 }, editorial: { bigNum: 46, h2: 31, p: 16 } },
   vertical: { kinetic: { bigNum: 72, h2: 33, p: 18 }, editorial: { bigNum: 56, h2: 30, p: 18 } },
 };
 
 export function Stage({ scene, entranceMs, palette, template, format, media, lowerThird, logo, headlineFont, watermark }: StageProps) {
   const { w, h } = STAGE_SIZE[format];
-  const editorial = template === "editorial";
+  const look = LOOKS[template] ?? LOOKS.kinetic;
+  const left = look.align === "left";
   const fill = scene.kind === "reason" && (scene.reasonNumber ?? 0) % 2 === 1;
-  const base = METRICS[format][template];
-  const m = media ? { ...base, ...WITH_MEDIA[format][template] } : base;
-  const headline = headlineFont ? `"${headlineFont}", ${fonts.headline}` : fonts.headline;
+  const base = METRICS[format][look.base];
+  const sized = media ? { ...base, ...WITH_MEDIA[format][look.base] } : base;
+  const m = { ...sized, h2: Math.round(sized.h2 * look.scale.h2), bigNum: Math.round(sized.bigNum * look.scale.bigNum) };
+  const headline = headlineFont ? `"${headlineFont}", ${look.headlineFont}` : look.headlineFont;
+  const motion = (d: Delay) => textMotion(look.motion, entranceMs, d, pop);
+  // Decor animates on a finite clock (reduced motion → a still frame).
+  const decorMs = Number.isFinite(entranceMs) ? Math.max(0, entranceMs) : 2000;
+  const filmMs = scene.index * SCENE_MS + Math.min(decorMs, SCENE_MS);
 
-  // Where the text goes, leaving room for the media frame.
+  // Where the text goes, leaving room for the media frame and the decor.
   const frame = media ? FRAME[format][media.kind] : null;
   const wide = format === "wide";
+  const rightPad = decorRightPad({ template, format, hasMedia: Boolean(media) });
   const frameBox: CSSProperties | null = frame
     ? wide
       ? { right: 64, top: (h - frame.h) / 2 }
@@ -176,9 +180,19 @@ export function Stage({ scene, entranceMs, palette, template, format, media, low
     ? wide
       ? { padding: "36px 0 36px 70px", paddingRight: frame.w + 64 + 44 }
       : { padding: `${92 + frame.h + 34}px 44px 40px`, justifyContent: "flex-start" }
-    : { padding: m.pad, paddingLeft: editorial ? m.padEditorialLeft : undefined };
-  const align = (frame && wide) || editorial ? "flex-start" : "center";
-  const textAlign = frame && wide ? "left" : editorial ? "left" : "center";
+    : {
+        // Only set the sides that change: React turns `paddingLeft: undefined` into
+        // "padding-left: 0", which used to knock the Kinetic layout off centre.
+        padding: m.pad,
+        ...(left ? { paddingLeft: m.padEditorialLeft } : {}),
+        ...(rightPad ? { paddingRight: rightPad } : {}),
+      };
+  const align = (frame && wide) || left ? "flex-start" : "center";
+  const textAlign = (frame && wide) || left ? "left" : "center";
+
+  // On a dark stage, a black "second" colour (single-accent palettes) can't be seen: use near-white.
+  const vars = paletteVars(palette);
+  if (look.dark && palette.secondBright === "#0a0a0a") vars["--second-bright"] = "#e8ebf0";
 
   const frameEl = frame && media && (
     <div
@@ -186,7 +200,7 @@ export function Stage({ scene, entranceMs, palette, template, format, media, low
       style={{
         ...(media.kind === "photo" ? pop(entranceMs, "d1") : {}),
         position: "absolute", ...frameBox, width: frame.w, height: frame.h,
-        border: `4px solid ${tokens.ink}`, borderRadius: 18, overflow: "hidden", background: "#111",
+        border: `4px solid ${look.dark ? "#f5f7fa" : tokens.ink}`, borderRadius: 18, overflow: "hidden", background: "#111",
         boxShadow: `10px 10px 0 var(--accent-bright)`, boxSizing: "border-box", zIndex: 1,
       }}
     >
@@ -197,43 +211,42 @@ export function Stage({ scene, entranceMs, palette, template, format, media, low
   return (
     <div
       style={{
-        ...(paletteVars(palette) as CSSProperties),
+        ...(vars as CSSProperties),
         position: "relative",
         width: w,
         height: h,
         overflow: "hidden",
-        background: `radial-gradient(circle at 1px 1px, #e3e3de 1px, transparent 0) 0 0/26px 26px, ${tokens.bg}`,
+        background: look.background,
         fontFamily: fonts.body,
-        color: tokens.ink,
+        color: look.ink,
         WebkitFontSmoothing: "antialiased",
       }}
     >
-      {/* Decorative shapes */}
-      <div
-        style={{
-          position: "absolute", width: m.circle.size, height: m.circle.size, borderRadius: "50%",
-          background: "var(--accent-bright)", opacity: editorial ? 0.28 : 0.5,
-          right: m.circle.right, top: m.circle.top,
-        }}
+      <Decor
+        template={template}
+        format={format}
+        w={w}
+        h={h}
+        sceneIndex={scene.index}
+        sceneCount={SCENE_COUNT}
+        sceneKind={scene.kind}
+        reasonNumber={scene.reasonNumber}
+        entranceMs={decorMs}
+        filmMs={filmMs}
+        palette={palette}
+        hasMedia={Boolean(media)}
+        hasLogo={Boolean(logo)}
+        m={m}
       />
-      <div
-        style={{
-          position: "absolute", width: m.ring.size, height: m.ring.size, borderRadius: "50%",
-          border: `${m.ring.border}px solid var(--second-bright)`, opacity: 0.55,
-          left: m.ring.left, bottom: m.ring.bottom, boxSizing: "border-box",
-        }}
-      />
-      {logo ? (
-        <div style={{ position: "absolute", left: m.bar.left, top: m.bar.top - 10, height: 40, maxWidth: 200, display: "flex", alignItems: "center", zIndex: 2 }}>
-          {logo}
-        </div>
-      ) : (
+      {logo && (
         <div
           style={{
-            position: "absolute", height: m.bar.h, width: m.bar.w, background: tokens.ink,
-            left: m.bar.left, top: m.bar.top, borderRadius: 99,
+            position: "absolute", left: m.bar.left, top: m.bar.top - 10, height: 40, maxWidth: 200, display: "flex", alignItems: "center", zIndex: 2,
+            ...(look.dark ? { background: "#fff", borderRadius: 10, padding: "4px 10px" } : {}),
           }}
-        />
+        >
+          {logo}
+        </div>
       )}
 
       {/* The Mode B clip persists across scenes, so it lives outside the keyed scene. */}
@@ -256,10 +269,10 @@ export function Stage({ scene, entranceMs, palette, template, format, media, low
         {scene.kicker && (
           <span
             style={{
-              ...pop(entranceMs, "d1"),
+              ...motion("d1"),
               fontFamily: fonts.mono, fontSize: m.kicker, fontWeight: 700, letterSpacing: "0.14em",
-              textTransform: "uppercase", background: tokens.ink, color: "#fff",
-              padding: "6px 12px", borderRadius: 6, marginBottom: 18, maxWidth: "100%",
+              textTransform: "uppercase", padding: "6px 12px", borderRadius: 6, marginBottom: 18, maxWidth: "100%",
+              ...look.kicker,
             }}
           >
             {scene.kicker}
@@ -268,30 +281,30 @@ export function Stage({ scene, entranceMs, palette, template, format, media, low
         {scene.kind === "reason" && (
           <div
             style={{
-              ...pop(entranceMs, "d1"),
+              ...motion("d1"),
               fontFamily: headline, fontWeight: 900, fontSize: m.bigNum, lineHeight: 0.9,
-              color: fill ? "var(--accent)" : "transparent",
-              WebkitTextStroke: `2.5px ${tokens.ink}`,
               marginBottom: 6,
+              ...look.bigNum(fill),
             }}
           >
             {String(scene.reasonNumber).padStart(2, "0")}
+            {template === "datastory" && <span style={{ fontSize: "0.34em", color: "#71717a", marginLeft: 6 }}>/10</span>}
           </div>
         )}
         <h2
           style={{
-            ...pop(entranceMs, "d2"),
-            fontFamily: headline, fontWeight: 900, textTransform: "uppercase",
-            fontSize: m.h2, lineHeight: 1.02, letterSpacing: "-0.015em",
+            ...motion("d2"),
+            fontFamily: headline, fontWeight: look.headlineWeight, textTransform: look.uppercase ? "uppercase" : "none",
+            fontSize: m.h2, lineHeight: look.uppercase ? 1.02 : 1.12, letterSpacing: look.uppercase ? "-0.015em" : "0",
             margin: "0 0 14px", maxWidth: Math.min(820, w - 80), overflowWrap: "break-word",
           }}
         >
-          <Title parts={scene.title} />
+          <Title parts={scene.title} highlight={look.highlight} entranceMs={decorMs} />
         </h2>
         <p
           style={{
-            ...pop(entranceMs, "d3"),
-            margin: 0, color: tokens.ink2, fontSize: m.p, lineHeight: 1.5,
+            ...motion("d3"),
+            margin: 0, color: look.ink2, fontSize: m.p, lineHeight: 1.5,
             maxWidth: Math.min(600, w - 80), fontWeight: 500, overflowWrap: "break-word",
           }}
         >
@@ -328,7 +341,7 @@ export function Stage({ scene, entranceMs, palette, template, format, media, low
           style={{
             position: "absolute", left: "50%", bottom: wide ? 22 : 40, transform: "translateX(-50%)", zIndex: 3,
             fontFamily: fonts.mono, fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
-            background: "#fff", border: `2px solid ${tokens.ink}`, borderRadius: 999, padding: "6px 14px", whiteSpace: "nowrap",
+            background: "#fff", color: tokens.ink, border: `2px solid ${tokens.ink}`, borderRadius: 999, padding: "6px 14px", whiteSpace: "nowrap",
           }}
         >
           Made with Presence · by Wellnox Studio

@@ -42,6 +42,7 @@ Generate only finishes while the worker is running. Without it, jobs wait in the
 
 ```
 components/Stage.tsx             ← THE scene renderer. Shared by the web preview and the MP4.
+components/stage-looks.tsx       ← the 6 video styles: ground, lettering, motion, decor
 components/Player.tsx            ← 12-scene web player (16:9 ↔ 9:16 preview, photos, clip, logo, font)
 components/PresenceApp.tsx       ← landing page + studio + Generate flow
 components/Pricing.tsx           ← plans; Stripe checkout or waitlist
@@ -63,6 +64,7 @@ db/migrations/                   ← schema (docs/06-DATA-MODEL.md)
 
 | | Free | Pro | Executive |
 |---|---|---|---|
+| Styles | all 6 | all 6 | all 6 |
 | Videos / month | 3 | 20 | 60 |
 | Watermark on end card | yes | — | — |
 | Library | 7 days | kept | kept |

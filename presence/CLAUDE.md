@@ -2,15 +2,16 @@
 
 ## What you are building
 
-Presence by Wellnox Studio (a Wellnox Co studio): a cloud web app where an executive picks a colour palette and one of two templates, answers five questions, optionally uploads a clip or photos, hits Generate, and gets one motion-graphics MP4 at a time — faceless by default, with an optional "record yourself and we dress it up" mode.
+Presence by Wellnox Studio (a Wellnox Co studio): a cloud web app where an executive picks a colour palette and one of six video styles, answers five questions, optionally uploads a clip or photos, hits Generate, and gets one motion-graphics MP4 at a time — faceless by default, with an optional "record yourself and we dress it up" mode.
 
 Tagline: **Be Presence. Be Present. Be There.**
 
 ## Locked — do not change without asking Gayan
 
 - Product name: **Presence**. Full lockup: **Presence by Wellnox Studio**.
-- Colours: white background `#ffffff`, ink `#0a0a0a`, signal green `#00c853`, green highlighter `#3dff7a`, hot orange `#ff5c00`, orange highlighter `#ffb03a`. Full tokens in `02-DESIGN-SYSTEM.md` — copy them exactly.
+- Colours: white background `#ffffff`, ink `#0a0a0a`, signal green `#00c853`, green highlighter `#3dff7a`, hot orange `#ff5c00`, orange highlighter `#ffb03a`. Full tokens in `02-DESIGN-SYSTEM.md` — copy them exactly. These are locked for the site, the studio UI and the launch styles (Kinetic Type, Editorial).
 - Fonts: Archivo Expanded 900 for headlines (uppercase), Archivo for body, JetBrains Mono for labels.
+- **Video styles (decided by Gayan, Dec 2026):** six styles — Kinetic Type, Editorial, Whiteboard, Data Story, Shape Morph, Particles. Styles *may* bring their own look (background, ink, fonts, motion); each is defined in `components/stage-looks.tsx` and documented in `docs/02-DESIGN-SYSTEM.md` §6. The 3 palettes still apply to every style. New styles: ask Gayan first.
 - The 10 reasons in `03-LAUNCH-FILM-SCRIPT.md` — word for word, do not rewrite them.
 - The film is 12 scenes × 4 seconds, 48 seconds total, pure motion graphics, no footage of a person.
 

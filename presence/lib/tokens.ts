@@ -21,6 +21,9 @@ export const fonts = {
 } as const;
 
 // Exactly the link in 02-DESIGN-SYSTEM.md section 3.
+/** Fonts added with the new styles (Whiteboard's marker hand). */
+export const GOOGLE_FONTS_STYLES_HREF = "https://fonts.googleapis.com/css2?family=Kalam:wght@700&display=swap";
+
 export const GOOGLE_FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Archivo+Expanded:wght@700;800;900&family=JetBrains+Mono:wght@500;700&display=swap";
 

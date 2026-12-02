@@ -7,11 +7,13 @@ import "@fontsource/archivo/latin-800.css";
 import "@fontsource/archivo/latin-900.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/jetbrains-mono/latin-700.css";
+import "@fontsource/kalam/latin-700.css";
 
 const handle = delayRender("Loading brand fonts");
 Promise.all([
   ...["500", "600", "700", "800", "900"].map((w) => document.fonts.load(`${w} 16px "Archivo"`)),
   ...["500", "700"].map((w) => document.fonts.load(`${w} 16px "JetBrains Mono"`)),
+  document.fonts.load('700 16px "Kalam"'),
 ])
   .then(() => document.fonts.ready)
   .then(() => continueRender(handle))

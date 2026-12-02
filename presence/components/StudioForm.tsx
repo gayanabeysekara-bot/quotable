@@ -33,8 +33,8 @@ export function StudioForm({ palette, onPalette, template, onTemplate, answers, 
         <h3>1 · Colour palette</h3>
         <p className="hint">White stage, highlighter energy. Pick the contrast pair that feels like you.</p>
         <PalettePicker value={palette} onChange={onPalette} />
-        <h3 style={{ marginTop: 22 }}>2 · Template</h3>
-        <p className="hint">Two launch templates. More land in the template library later.</p>
+        <h3 style={{ marginTop: 22 }}>2 · Style</h3>
+        <p className="hint">Six styles. Each changes the whole film — layout, motion and look.</p>
         <TemplatePicker value={template} onChange={onTemplate} />
       </div>
 
