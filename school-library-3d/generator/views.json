@@ -1,0 +1,7 @@
+[
+ {"id": "overview", "name": "From the gallery", "pos": [5.7, 11.45, 4.75], "look": [13.6, 3.4, 0.8], "hfov": 76, "day": 1, "sun": 1, "lamps": 0.5, "ev": 0.2},
+ {"id": "study", "name": "Study tables", "pos": [12.9, 8.9, 1.62], "look": [5.6, 2.2, 1.05], "hfov": 66, "day": 1, "sun": 1, "lamps": 0.5, "ev": 0.2},
+ {"id": "nook", "name": "Reading steps", "pos": [7.9, 10.4, 1.6], "look": [1.0, 5.6, 1.45], "hfov": 68, "day": 1, "sun": 1, "lamps": 0.5, "ev": 0.3},
+ {"id": "stacks", "name": "In the stacks", "pos": [16.3, 7.3, 1.5], "look": [16.2, 1.0, 0.95], "hfov": 72, "day": 1, "sun": 1, "lamps": 0.5, "ev": 0.3},
+ {"id": "evening", "name": "After dark", "pos": [20.4, 7.3, 1.65], "look": [6.5, 8.6, 1.9], "hfov": 74, "day": 0.03, "sun": 0, "lamps": 1, "ev": 0.5}
+]

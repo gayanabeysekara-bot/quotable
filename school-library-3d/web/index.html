@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>School library in 3D</title>
+<meta name="claude:search" content="A photorealistic 3D school library you can walk through in the browser. Move between study tables, book stacks, reading steps and an upper gallery, slide the time from sunny afternoon to lamplit evening, open a labelled floor plan, and compare with path-traced renders. Architectural visualisation, virtual tour, interior layout.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--green:#1e3e34;--deep:#12271f;--cream:#f0e9d9;--dim:#b9c4b6;--ochre:#e0a640}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--cream);font:500 15px/1.35 "Instrument Sans",system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab;outline-offset:-4px}
+#stage:active{cursor:grabbing}
+#stage canvas{display:block;width:100%;height:100%}
+#still{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .7s}
+#still.on{opacity:1}
+header{position:fixed;left:16px;top:16px;background:var(--green);padding:14px 18px 13px;max-width:min(290px,calc(100vw - 32px));border-radius:3px}
+h1{margin:0;font-size:25px;line-height:1.05;font-weight:700;letter-spacing:-.01em}
+header p{margin:7px 0 0;padding-top:8px;border-top:2px solid var(--ochre);color:var(--dim);font-size:14px}
+#dock{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:1180px;background:var(--green);border-radius:3px;padding:8px;display:flex;flex-wrap:wrap;gap:6px 14px}
+#views{flex:1 1 585px}.plan header p{display:none}
+#dock.wait>*{visibility:hidden}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+button{flex:1 0 auto;min-height:44px;padding:0 12px;border:0;border-radius:3px;background:var(--deep);color:var(--cream);font:inherit;cursor:pointer;white-space:nowrap}
+button:hover{background:#0c1b15}
+button[aria-pressed=true]{background:var(--cream);color:#14261f;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
+.tools{flex:1 1 440px;display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap}
+.time{flex:1 1 170px;padding-left:8px;display:flex;align-items:center;gap:12px;min-height:44px}
+.time output{font-variant-numeric:tabular-nums;font-weight:600;width:3em}
+input[type=range]{flex:1;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#f6dfa8,#e08a4a 45%,#24405e)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#f6dfa8,#e08a4a 45%,#24405e)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--cream);border:0}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--cream);border:0}
+.tools button{flex:0 0 auto}
+#load{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:1180px;height:60px;display:grid;align-content:center;gap:8px;padding:0 20px;pointer-events:none}
+@media(max-width:1030px){#load{height:110px}}
+#load b{font-weight:600}
+#bar{height:6px;background:var(--deep);border-radius:3px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--ochre)}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels button{position:absolute;left:0;top:0;min-height:44px;padding:6px 12px;text-align:left;background:var(--green);pointer-events:auto;line-height:1.2;font-weight:600}
+#labels button span{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+#labels em{position:absolute;left:0;top:0;font-style:normal;font-weight:600;background:var(--deep);padding:2px 8px;border-radius:3px}
+#hint{position:fixed;right:16px;top:16px;background:rgb(18 39 31/.82);border-radius:3px;padding:9px 13px;font-size:14px;color:var(--cream);max-width:270px;transition:opacity .8s}
+#hint.off{opacity:0;pointer-events:none}
+@media(max-width:640px){header{left:10px;top:10px;padding:10px 14px}h1{font-size:20px}#dock,#load{left:8px;right:8px;bottom:8px}#hint{top:auto;bottom:182px;right:10px;left:10px;max-width:none;text-align:center}.tools button{flex:1}.time{flex-basis:100%}#load{height:158px}#labels em{display:none}
+#labels button{padding:4px 8px;font-size:13px}#labels button span{display:none}}
+@media(prefers-reduced-motion:reduce){#still,#hint{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="stage" tabindex="0" role="application" aria-label="3D view of the library. Drag to look, W A S D or arrow keys to walk."></div>
+<img id="still" class="on" src="assets/still-overview.jpg" alt="Path-traced render of the library from this viewpoint">
+<div id="labels" hidden></div>
+<header><h1>School library</h1><p>22 by 14 metres on two levels, with <span id="count">about 9,500</span> books. Everything here was generated by code.</p></header>
+<div id="hint" class="off"></div>
+<div id="dock" class="wait">
+  <div class="row" id="views" role="group" aria-label="Viewpoints"></div>
+  <div class="tools">
+    <label class="time" for="time"><output id="clock" for="time">15:55</output><input id="time" type="range" min="0" max="1" step="0.005" value="0" aria-label="Time of day, afternoon to evening"></label>
+    <button id="plan" aria-pressed="false">Floor plan</button>
+    <button id="traced" aria-pressed="false">Path-traced still</button>
+  </div>
+</div>
+<div id="load" role="status"><b id="loadmsg">Loading the library</b><div id="bar"><i></i></div></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
