@@ -24,9 +24,9 @@ async function blob(url) {
   }
   return new Blob(out);
 }
-async function unzip(b) {
-  const head = new Uint8Array(await b.slice(0, 2).arrayBuffer());
-  if (head[0] !== 0x1f || head[1] !== 0x8b) return b.arrayBuffer();         // already unpacked in transit
+async function unzip(json) {                                                 // gzip, wrapped as base64 so any host will serve it
+  const s = atob(JSON.parse(await json.text())[0]), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i);
+  const b = new Blob([u]);
   return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 const TEX = ['floor', 'floor_n', 'oak', 'oak_n', 'plaster', 'plaster_n', 'fabric', 'fabric_n', 'spines', 'prints', 'light-day', 'light-lamps', 'outdoors'];
@@ -36,7 +36,7 @@ async function main() {
   want = meta.download;
   $('count').textContent = meta.books.toLocaleString('en');
   const T = {};
-  const [bin] = await Promise.all([blob('assets/library.bin').then(unzip), ...TEX.map(async n => {
+  const [bin] = await Promise.all([blob('assets/geometry.json').then(unzip), ...TEX.map(async n => {
     const url = URL.createObjectURL(await blob(`assets/${n}.jpg`)), im = new Image(); im.src = url; await im.decode();
     const t = T[n] = new THREE.Texture(im); t.needsUpdate = true;
     if (!/^light|outdoors/.test(n)) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }

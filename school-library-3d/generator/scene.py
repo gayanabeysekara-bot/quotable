@@ -1,5 +1,5 @@
 """Blender/Cycles stage.  usage: python scene.py WORKDIR WEBDIR  bake|outdoors|render NAME...|export"""
-import sys, os, json, math, time, gzip
+import sys, os, json, math, time, gzip, base64
 import numpy as np
 import bpy, mathutils
 from PIL import Image
@@ -316,15 +316,15 @@ if CMD == "export":
             e["idx"] = put(b["t"].astype(np.uint32)); meta["meshes"].append(e)
     meta["glass"] = PN.round(4).reshape(-1).tolist()
     meta["bytes"] = len(blob)
-    open(f"{WEB}/assets/library.bin", "wb").write(gzip.compress(bytes(blob), 9)); json.dump(meta, open(f"{WEB}/assets/library.json", "w"))
+    json.dump([base64.b64encode(gzip.compress(bytes(blob), 9)).decode()], open(f"{WEB}/assets/geometry.json", "w")); json.dump(meta, open(f"{WEB}/assets/library.json", "w"))
     for n in ("floor", "floor_n", "oak", "oak_n", "plaster", "plaster_n", "fabric", "fabric_n", "spines", "prints"): open(f"{WEB}/assets/{n}.jpg", "wb").write(open(f"{TEX}/{n}.jpg", "rb").read())
     if os.path.exists(f"{WORK}/outdoors.exr"):
         im = bpy.data.images.load(f"{WORK}/outdoors.exr"); a = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(im.size[1], im.size[0], 4)[::-1, :, :3]
         Image.fromarray((np.sqrt(np.clip(a / 4, 0, 1)) * 255 + .5).astype(np.uint8)).save(f"{WEB}/assets/outdoors.jpg", quality=88, subsampling=0)
     meta["books"] = model.COUNT[0]
-    names = ["library.bin"] + [n + ".jpg" for n in "floor floor_n oak oak_n plaster plaster_n fabric fabric_n spines prints light-day light-lamps outdoors".split()]
+    names = ["geometry.json"] + [n + ".jpg" for n in "floor floor_n oak oak_n plaster plaster_n fabric fabric_n spines prints light-day light-lamps outdoors".split()]
     meta["download"] = sum(os.path.getsize(f"{WEB}/assets/{n}") for n in names); json.dump(meta, open(f"{WEB}/assets/library.json", "w"))
     for v in VIEWS:
         if os.path.exists(f"{WORK}/still_{v['id']}.jpg"): Image.open(f"{WORK}/still_{v['id']}.jpg").save(f"{WEB}/assets/still-{v['id']}.jpg", quality=88, subsampling=0)
-    print("bin", os.path.getsize(f"{WEB}/assets/library.bin") / 1e6)
+    print("geometry MB", os.path.getsize(f"{WEB}/assets/geometry.json") / 1e6)
 sys.stdout.flush(); os._exit(0)
