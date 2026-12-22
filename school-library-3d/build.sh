@@ -11,7 +11,7 @@ if [ ! -d web/vendor ]; then
   T="$WORK/package"; mkdir -p web/vendor/postprocessing web/vendor/shaders
   cp "$T"/build/three.{module,core}.min.js "$T/LICENSE" web/vendor/
   for f in EffectComposer RenderPass UnrealBloomPass Pass ShaderPass MaskPass; do cp "$T/examples/jsm/postprocessing/$f.js" web/vendor/postprocessing/; done
-  for f in CopyShader LuminosityHighPassShader; do cp "$T/examples/jsm/shaders/$f.js" web/vendor/shaders/; done
+  for f in CopyShader LuminosityHighPassShader FXAAShader; do cp "$T/examples/jsm/shaders/$f.js" web/vendor/shaders/; done
 fi
 "$PY" generator/textures.py "$WORK/tex"
 for stage in bake outdoors render export; do "$PY" generator/scene.py "$WORK" web "$stage"; done

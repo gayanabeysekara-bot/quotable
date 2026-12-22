@@ -424,7 +424,7 @@ def pendant_dome(z, top):
     prof = [(.012, .24), (.05, .235), (.06, .20), (.12, .17), (.19, .10), (.225, .02), (.228, 0)]
     with at(0, 0, z):
         revolve("gloss", prof[::-1], GREEN, 36)
-        revolve("glow", [(p[0] - .004, p[1] - .004) for p in prof], (1, .9, .72), 36)
+        revolve("glow", [(p[0] - .006, max(p[1] - .004, .003)) for p in prof], (1, .9, .72), 36)
         with at(0, 0, .07): sphere("bulb", .045, (1, .82, .55), 16)
         tube("steel", [(0, 0, .235), (0, 0, top - z)], .004, STEEL, 6)
         revolve("brass", [(.02, .235), (.02, .27), (1e-4, .28)], BRASS, 16)

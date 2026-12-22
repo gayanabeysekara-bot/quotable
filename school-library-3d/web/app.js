@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EffectComposer } from './vendor/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
+import { FXAAShader } from './vendor/shaders/FXAAShader.js';
 import { ShaderPass } from './vendor/postprocessing/ShaderPass.js';
 
 const $ = id => document.getElementById(id);
@@ -140,10 +141,17 @@ function start(meta, bin, T) {
   const dir = V(...meta.sun).normalize(), mid = V(11, 7, 2.5);
   const sun = new THREE.DirectionalLight(new THREE.Color(...meta.sunC), meta.sunE);
   sun.position.copy(mid).addScaledVector(dir, -30); sun.target.position.copy(mid); sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 9, bottom: -9, near: 5, far: 55 });
+  Object.assign(sun.shadow.camera, { left: -13.8, right: 13.8, top: 9.5, bottom: -9.5, near: 5, far: 55 });
   sun.shadow.mapSize.set(phone ? 2048 : 4096, phone ? 2048 : 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = .012; sun.shadow.radius = 2.2;
   scene.add(sun, sun.target); sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+
+  // the south wall is modelled as a skin, so give it thickness for the shadow map or sun leaks in at the seams
+  const solid = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
+  for (let i = 0; i < 7; i++) {
+    const a = i ? 2.2 + (i - 1) * 3.52 + 1.36 : -.6, b = i < 6 ? 2.2 + i * 3.52 - 1.36 : 22.6;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b - a, 6.2, .3).translate((a + b) / 2, 2.9, .16), solid); m.castShadow = true; scene.add(m); m.updateMatrixWorld();
+  }
 
   // clock hands
   const ink = new THREE.MeshBasicMaterial({ color: 0x0a0a0b }), hands = [[.19, .022, .012], [.28, .014, .006]].map(([len, w, off]) => {
@@ -151,7 +159,7 @@ function start(meta, bin, T) {
   });
 
   // window panes and balustrades: clear, with a Fresnel reflection of the room
-  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const gp = meta.glass, gv = new Float32Array(gp.length), gi = [];
   for (let i = 0; i < gp.length; i += 3) { gv[i] = gp[i]; gv[i + 1] = gp[i + 2]; gv[i + 2] = -gp[i + 1]; }
   for (let i = 0; i < gp.length / 3; i += 4) gi.push(i, i + 1, i + 2, i, i + 2, i + 3);
@@ -189,6 +197,7 @@ function start(meta, bin, T) {
         vec2 q = vUv - .5; c *= 1. - .28 * dot(q, q);
         c += (fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014; gl_FragColor = vec4(c, 1.); }` }));
   comp.addPass(film);
+  const fxaa = new ShaderPass(FXAAShader); comp.addPass(fxaa);                        // smooths edges the HDR resolve leaves jagged
 
   // ------------------------------------------------------------ time of day
   let t = 0, dirty = 3, relightAt = 0;
@@ -316,7 +325,7 @@ function start(meta, bin, T) {
   // ------------------------------------------------------------ frame loop: draws only when something changed
   let scale = Math.min(devicePixelRatio, phone ? 1.5 : 2), mirrorOK = true, slow = 0, last = 0;
   function size() {
-    const w = innerWidth, h = innerHeight; cam.aspect = w / h; renderer.setPixelRatio(scale); renderer.setSize(w, h, false); comp.setPixelRatio(scale); comp.setSize(w, h);
+    const w = innerWidth, h = innerHeight; cam.aspect = w / h; renderer.setPixelRatio(scale); renderer.setSize(w, h, false); comp.setPixelRatio(scale); comp.setSize(w, h); fxaa.uniforms.resolution.value.set(1 / (w * scale), 1 / (h * scale));
     mirror.setSize(Math.max(64, w * scale >> 1), Math.max(64, h * scale >> 1)); dirty = 3;
   }
   addEventListener('resize', size); size();
